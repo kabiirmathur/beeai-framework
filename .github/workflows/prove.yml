@@ -1,0 +1,48 @@
+name: prove
+on:
+  push:
+    branches: ['prove/**']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: python
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Check the fix commit itself, against the project's main
+        run: |
+          git fetch https://github.com/i-am-bee/beeai-framework.git main
+          git branch -f main FETCH_HEAD
+          git checkout --detach HEAD~1
+          git log --oneline main..HEAD
+      - uses: ./.github/actions/setup
+        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: mise common:check
+      - run: mise python:check
+      - run: mise python:build
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: mise python:test:unit
+  a2a-with-and-without-the-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3 }
+      - uses: ./.github/actions/setup
+        env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - run: mise exec -- poetry run pytest tests/adapters/a2a -q -rA
+      - run: git checkout HEAD~2 -- beeai_framework/adapters/a2a/agents/agent.py
+      - name: The new tests must fail
+        run: |
+          if mise exec -- poetry run pytest tests/adapters/a2a/test_agent.py -q -rA; then echo "passed without the fix"; exit 1; fi
